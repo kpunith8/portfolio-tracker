@@ -1,5 +1,7 @@
 "use client";
 
+import { FyersSettingsButton } from "./fyers-settings-button";
+
 import { formatRecordedDate as labelDate } from "../../domain/market-date-utils";
 
 import { useEffect, useMemo, useState } from "react";
@@ -152,22 +154,22 @@ export function PortfolioHistoryChart({
           ))}
         </div>
       </div>
-      <p className="panel-note" role="status">
-        {status === "loading"
-          ? "Updating missing history in the background. "
-          : status === "reconnect"
-            ? "Connect FYERS in Settings to update history. "
-            : status === "unavailable"
-              ? "Some history could not be loaded. "
-              : status === "partial"
-                ? "Some older prices are unavailable from FYERS. "
-                : status === "paused"
-                  ? "History update paused; revisit the dashboard to continue. "
-                  : ""}
+      <div className="history-actions" role="status">
+        {status === "loading" && <span>Updating history…</span>}
+        {status === "reconnect" && (
+          <>
+            <span>History updates need a FYERS connection.</span>
+            <FyersSettingsButton />
+          </>
+        )}
+        {status === "unavailable" && (
+          <span>Some history could not be loaded.</span>
+        )}
+        {status === "paused" && <span>History update paused.</span>}
         {updated && (
           <button
             type="button"
-            className="history-refresh"
+            className="market-action"
             onClick={() => {
               setUpdated(false);
               router.refresh();
@@ -179,7 +181,7 @@ export function PortfolioHistoryChart({
         {(status === "paused" || status === "unavailable") && (
           <button
             type="button"
-            className="history-refresh"
+            className="market-action"
             onClick={() => {
               setStatus("loading");
               setAttempt((value) => value + 1);
@@ -188,7 +190,7 @@ export function PortfolioHistoryChart({
             Retry update
           </button>
         )}
-      </p>
+      </div>
       {valid.length >= 2 ? (
         <>
           <div className="portfolio-chart" aria-label="Portfolio value chart">
@@ -291,15 +293,16 @@ export function PortfolioHistoryChart({
         </div>
       )}
       <p className="history-footnote">
-        Short ranges show available daily values as points connected by straight
-        lines, not intraday prices. 1D and 5D use calendar days. Daily closes
-        use recorded quantities and FYERS historical prices. Purchases and sales
-        affect value; this is not investment return. FYERS adjusts prices for
-        corporate actions; recorded quantities and cached prices may use a
-        different basis. Missing NSE history may use BSE closes matched by ISIN.
-        Dates with no prices for any holding are not shown; history may be
-        incomplete. The vertical axis fits the selected range.
+        Purchases and sales affect this value. Dates with missing prices are
+        omitted.
       </p>
+      <details className="history-footnote">
+        <summary>How values are calculated</summary>
+        Daily values use recorded holdings and FYERS closing prices. The 1D and
+        5D views use calendar days. BSE closes matched by ISIN may fill gaps in
+        NSE history. Corporate action adjustments may differ from your records.
+        The chart shows portfolio value, not investment returns.
+      </details>
     </section>
   );
 }

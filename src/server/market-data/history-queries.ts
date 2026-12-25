@@ -9,7 +9,7 @@ export function findBaseline(
   user: string,
   instrumentId: string,
 ) {
-  return sql`SELECT i.fyers_symbol,b.as_of_date::text AS as_of_date,b.status FROM instruments i JOIN portfolios p ON p.id=i.portfolio_id
+  return sql`SELECT i.fyers_symbol,i.isin,b.as_of_date::text AS as_of_date,b.status FROM instruments i JOIN portfolios p ON p.id=i.portfolio_id
       LEFT JOIN ticker_period_baselines b ON b.portfolio_id=i.portfolio_id AND b.instrument_id=i.id AND b.period=${period}
       WHERE p.kinde_subject=${user} AND i.id=${instrumentId}::uuid AND i.is_active AND i.asset_type='STOCK'`;
 }

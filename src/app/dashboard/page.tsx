@@ -22,7 +22,7 @@ import { subject } from "../../server/auth/subject";
 import { findOwnPortfolio } from "../../server/db/portfolio";
 import { currentMarketDay, readPortfolio } from "../../server/portfolio/ledger";
 import { createPortfolio } from "./actions";
-import { owner, getToken } from "../../server/fyers/session";
+import { owner, fyersConnectionStatus } from "../../server/fyers/session";
 import type { MarketStatus } from "../../server/market-data/fyers";
 import "./dashboard.css";
 
@@ -150,7 +150,7 @@ async function DashboardContent({
   asOf: string;
 }) {
   const ownerId = view === "settings" ? await owner() : null;
-  const connected = ownerId ? !!(await getToken(ownerId)) : false;
+  const connection = ownerId ? await fyersConnectionStatus(ownerId) : null;
   let exists = false;
   let available = true;
   let data: Awaited<ReturnType<typeof readPortfolio>> | null = null;
@@ -205,20 +205,32 @@ async function DashboardContent({
         <section className="sample-page">
           <h1>Settings</h1>
           <h2>FYERS connection</h2>
-          <p>
-            {ownerId
-              ? connected
-                ? "A FYERS session is stored. It may need reconnecting after expiry."
-                : "Connect FYERS to authorize market data."
-              : "FYERS is available only to the configured account owner."}
-          </p>
-          {ownerId && (
-            <a
-              className={`text-link ${connected ? "" : "fyers-connect-error"}`}
-              href="/api/fyers/connect"
-            >
-              Connect FYERS
-            </a>
+          {connection ? (
+            <>
+              <p className="fyers-status" data-state={connection} role="status">
+                {connection === "connected"
+                  ? "FYERS is connected"
+                  : connection === "disconnected"
+                    ? "FYERS is not connected"
+                    : "Couldn’t verify the FYERS connection"}
+              </p>
+              <p>
+                {connection === "connected"
+                  ? "Your session lasts up to 24 hours. Reconnect if it expires sooner."
+                  : connection === "disconnected"
+                    ? "Connect FYERS to get the latest market prices."
+                    : "Try opening Settings again in a moment."}
+              </p>
+              <form action="/api/fyers/connect" method="get">
+                <button type="submit" className="market-action">
+                  {connection === "disconnected"
+                    ? "Connect FYERS"
+                    : "Reconnect FYERS"}
+                </button>
+              </form>
+            </>
+          ) : (
+            <p>FYERS is available only to the configured account owner.</p>
           )}
         </section>
       ) : view === "tax" && taxData ? (

@@ -71,8 +71,21 @@ test("settings exposes FYERS reconnect for the owner", async ({ page }) => {
   await page.goto("/dashboard?view=settings");
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Connect FYERS" }),
-  ).toHaveAttribute("href", "/api/fyers/connect");
+    page.getByRole("button", { name: "Connect FYERS" }),
+  ).toBeVisible();
+  await expect(page.getByRole("status")).toHaveText("FYERS is not connected");
+  await page
+    .context()
+    .addCookies([
+      { name: "fixture-fyers", value: "connected", url: page.url() },
+    ]);
+  await page.reload();
+  await expect(page.getByRole("status")).toHaveText("FYERS is connected");
+  await page.route("**/api/fyers/connect*", (route) =>
+    route.fulfill({ body: "Mock FYERS login" }),
+  );
+  await page.getByRole("button", { name: "Reconnect FYERS" }).click();
+  await expect(page).toHaveURL(/\/api\/fyers\/connect\??$/);
 });
 
 test("dashboard redirects when the mocked session is unauthenticated", async ({

@@ -1,3 +1,4 @@
+import { symbolMap } from "../fyers/current-symbols";
 import { saveQuotes } from "./quote-queries";
 import "server-only";
 import {
@@ -18,6 +19,7 @@ import { owner, getToken } from "../fyers/session";
 type QuoteInput = {
   id: string;
   fyers_symbol: string | null;
+  isin: string | null;
   retrieved_at: string | null;
 };
 
@@ -58,11 +60,17 @@ export async function refreshQuotes(
   const key = fyersRateKey(appId);
 
   try {
+    const batch = stale.slice(0, 50);
+    const bySymbol = await symbolMap(
+      batch.map((i) => ({ id: i.id, symbol: i.fyers_symbol!, isin: i.isin })),
+      (item) => item.id,
+    );
+
+    if (!bySymbol.size) return "unavailable";
     if (!(await reserveSlot(key))) return "throttled";
 
-    const batch = stale.slice(0, 50);
     const query = new URLSearchParams({
-      symbols: batch.map((i) => i.fyers_symbol!).join(","),
+      symbols: [...bySymbol.keys()].join(","),
     });
     const requestedAt = new Date().toISOString();
     const response = await fetchFyersData("quotes", query, appId, token);
@@ -81,7 +89,6 @@ export async function refreshQuotes(
     if (result.s !== "ok") return fyersErrorStatus(result.code);
     if (!Array.isArray(result.d)) return "unavailable";
 
-    const bySymbol = new Map(batch.map((i) => [i.fyers_symbol!, i.id]));
     const rows = validQuotes(result.d, bySymbol, Math.floor(Date.now() / 1000));
 
     if (!rows.length) return "unavailable";

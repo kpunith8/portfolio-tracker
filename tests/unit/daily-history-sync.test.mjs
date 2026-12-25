@@ -103,3 +103,17 @@ test("returns nothing for complete coverage and limits a request to 366 days", (
     366,
   );
 });
+
+test("only invalid symbol validation failures become retryable coverage gaps", () => {
+  const rejected = { code: "-300", message: "Invalid symbol provided" };
+
+  assert.equal(historyResponseStatus(rejected, 422), "unavailable");
+  assert.equal(
+    historyResponseStatus({ ...rejected, message: "Invalid date" }, 422),
+    "error",
+  );
+  assert.equal(
+    historyResponseStatus({ ...rejected, code: "-8" }, 422),
+    "error",
+  );
+});

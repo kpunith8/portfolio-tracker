@@ -1,12 +1,13 @@
-/** Match only an unambiguous BSE ticker for the exact ISIN in FYERS' symbol master. */
-export function bseSymbolForIsin(csv: string, isin: string): string | null {
-  if (!/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(isin)) return null;
+/** Build both directions once per public master. Ambiguous keys resolve to null. */
+export function indexSymbolMaster(csv: string, exchange: "BSE" | "NSE") {
+  const symbols = new Map<string, string | null>();
+  const identities = new Map<string, string | null>();
 
-  const symbols = new Set<string>();
+  function add(map: Map<string, string | null>, key: string, value: string) {
+    map.set(key, map.has(key) && map.get(key) !== value ? null : value);
+  }
 
   for (const line of csv.split(/\r?\n/)) {
-    if (!line.includes(isin)) continue;
-
     const fields: string[] = [];
     let field = "",
       quoted = false;
@@ -27,12 +28,34 @@ export function bseSymbolForIsin(csv: string, isin: string): string | null {
 
     if (quoted) continue;
     fields.push(field);
+
+    const isin = fields[5],
+      symbol = fields[9];
+
     if (
-      fields[5] === isin &&
-      /^BSE:[A-Z0-9&.-]+-[A-Z0-9]+$/.test(fields[9] || "")
+      !/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(isin ?? "") ||
+      !symbol?.startsWith(exchange + ":") ||
+      !/^(?:BSE|NSE):[A-Z0-9&.-]+-[A-Z0-9]+$/.test(symbol)
     )
-      symbols.add(fields[9]);
+      continue;
+
+    add(symbols, isin, symbol);
+    add(identities, symbol, isin);
   }
 
-  return symbols.size === 1 ? [...symbols][0] : null;
+  function uniqueSymbol(isin: string) {
+    const symbol = symbols.get(isin);
+
+    return symbol && identities.get(symbol) === isin ? symbol : null;
+  }
+
+  return {
+    uniqueSymbol,
+    resolve(symbol: string, isin: string) {
+      if (identities.has(symbol))
+        return identities.get(symbol) === isin ? symbol : null;
+
+      return symbols.has(isin) ? uniqueSymbol(isin) : symbol;
+    },
+  };
 }
