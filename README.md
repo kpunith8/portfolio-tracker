@@ -76,7 +76,19 @@ The integration suite starts a separate local Next.js fixture application on por
 
 ### FYERS symbol catalog
 
-The symbol catalog uses the public NSE and BSE capital-market symbol master files from [FYERS](https://fyers.in/api-docs/v3/api/market-information/symbol-master/symbol-master-json/). Run `npm run db:migrate:011`, `npm run db:migrate:012` and `npm run db:import-fyers-symbols` against the intended database. The importer downloads and validates both files before replacing the catalog in one database statement; it does not modify portfolio transactions. Missing provider update dates remain null. Refresh is manual; no automatic schedule is configured.
+FYERS publishes [symbol master documentation](https://fyers.in/api-docs/v3/api/market-information/symbol-master/symbol-master-json/) and the two cash-market files used by the importer, [NSE JSON](https://public.fyers.in/sym_details/NSE_CM_sym_master.json) and [BSE JSON](https://public.fyers.in/sym_details/BSE_CM_sym_master.json). For browsing, FYERS also publishes [NSE CSV](https://public.fyers.in/sym_details/NSE_CM.csv) and [BSE CSV](https://public.fyers.in/sym_details/BSE_CM.csv). These lists include funds and other listed instruments. No broker credentials are needed to download them.
+
+Use the intended database with migrations 001–015 already applied. Run `npm run db:migrate:016` once as the database owner. Refresh manually from the project root whenever a listing changes. The commands use the configured database and download fresh masters on each run.
+
+```sh
+npm run db:import-fyers-symbols -- --dry-run
+npm run db:import-fyers-symbols
+npm run db:import-fyers-symbols -- --dry-run
+```
+
+Review the preview before applying. Verify the final preview reports zero additions and renames for unchanged files. Investigate conflicts and unmatched instruments separately. Never infer a new ISIN from the ticker or company name. A missing or conflicting listing stays in the catalog with `is_current=false`. Migration 016 restricts new purchases to current symbols. The importer rejects files with fewer than 1,000 entries, drops exceeding 10% of current listings on either exchange, and snapshots whose latest source date has regressed. It uses a single database transaction, logs verified moves in `fyers_symbol_changes` and updates only uniquely matched stock ticker fields and matching NSE dividend labels. Historical provider symbols, stock IDs, trades, FIFO allocations, prices and saved import payloads retain their original values. Missing source dates remain null. No schedule is installed.
+
+Run `tests/db/fyers_catalog_refresh.sql` only on an isolated empty PostgreSQL database after migration 016. The fixture rolls back.
 
 Purchase CSV import accepts up to 1,000 rows in the downloaded template. Use broker ticker symbols and NSE/BSE exchange codes, review any unresolved or ambiguous series, and correct or remove invalid rows before saving. A batch is atomic; retry an uncertain save without editing its rows. Duplicate rows within a file are flagged, but existing ledger duplicates are not checked. The catalog may be stale and may not contain recently listed or historical symbols.
 

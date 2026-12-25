@@ -2342,7 +2342,8 @@ td:nth-child(n + 3) {
   flex-wrap: wrap;
   gap: 6px;
 }
-.history-filters button {
+.history-filters button,
+.market-action {
   border: 1px solid #d7e4d9;
   border-radius: 7px;
   padding: 7px 10px;
@@ -2357,19 +2358,55 @@ td:nth-child(n + 3) {
   border-color: #276c49;
   color: #fff;
 }
-.history-filters button:focus-visible {
+.history-filters button:focus-visible,
+.market-action:focus-visible {
   outline: 3px solid #1d6844;
   outline-offset: 2px;
 }
-.history-refresh {
-  border: 0;
-  background: transparent;
-  color: var(--control-primary);
-  font: inherit;
+.history-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.history-actions:not(:empty) {
+  margin-top: 12px;
+}
+.history-actions span {
+  margin-right: auto;
+}
+.market-connect-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.market-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+  min-height: 36px;
+  border-color: var(--control-border);
   font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
+  color: var(--control-ink);
+  box-shadow: 0 1px 2px #203a2d12;
+}
+.market-action:hover {
+  border-color: var(--control-primary);
+  color: var(--control-primary);
+}
+.market-action:active {
+  background: #edf3ef;
+}
+.history-footnote summary {
   cursor: pointer;
+  color: var(--control-primary);
+  width: fit-content;
 }
 .portfolio-chart {
   height: 290px;
@@ -2452,6 +2489,9 @@ td:nth-child(n + 3) {
   }
 }
 
+.live-market-alert {
+  margin: 20px 26px 0;
+}
 .live-market-note {
   padding: 20px 26px 16px;
 }
@@ -2502,6 +2542,9 @@ td:nth-child(n + 3) {
   line-height: 1.4;
 }
 @media (max-width: 600px) {
+  .live-market-alert {
+    margin: 18px 18px 0;
+  }
   .live-market-note {
     padding: 18px 18px 14px;
   }
@@ -2802,8 +2845,32 @@ td:nth-child(n + 3) {
   font-size: 14px;
   font-weight: 700;
 }
-.fyers-connect-error {
-  color: #a6322d;
+.sample-page > .fyers-status {
+  display: flex;
+  width: fit-content;
+  padding: 6px 12px;
+  background: #fff;
+  border: 1px solid var(--control-border-subtle);
+  border-radius: 999px;
+  font-size: 14px;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0 0;
+  font-weight: 600;
+  color: inherit;
+}
+.fyers-status::before {
+  content: "";
+  flex: 0 0 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--text-secondary);
+}
+.fyers-status[data-state="connected"]::before {
+  background: var(--control-primary);
+}
+.fyers-status[data-state="disconnected"]::before {
+  background: #a6322d;
 }
 .net-worth-grid {
   margin-bottom: 24px;

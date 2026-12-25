@@ -1,4 +1,7 @@
 import "server-only";
+import { parse } from "lossless-json";
+import { fyersErrorStatus } from "../../domain/market-data";
+import { fyersRateKey, reserveSlot, applyFyersCooldown } from "./rate-limit";
 import {
   createCipheriv,
   createDecipheriv,
@@ -76,4 +79,48 @@ export async function getToken(userId: string) {
   const session = raw && unseal(raw);
 
   return session && session.userId === userId ? session.token : null;
+}
+
+/** Verify the owner's session on Settings visits. Never forward profile data. */
+export async function fyersConnectionStatus(
+  userId: string,
+): Promise<"connected" | "disconnected" | "unknown"> {
+  const token = await getToken(userId);
+  const appId = process.env.FYERS_APP_ID;
+
+  if (!token) return "disconnected";
+  if (!appId) return "unknown";
+
+  const key = fyersRateKey(appId);
+
+  try {
+    if (!(await reserveSlot(key))) return "unknown";
+
+    const response = await fetch("https://api-t1.fyers.in/api/v3/profile", {
+      headers: { Authorization: `${appId}:${token}` },
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(5000),
+    });
+
+    if (response.status === 401) return "disconnected";
+    if (response.status === 429) {
+      await applyFyersCooldown(key);
+
+      return "unknown";
+    }
+
+    const result = parse(await response.text()) as {
+      s?: string;
+      code?: unknown;
+    };
+
+    if (response.ok && result.s === "ok") return "connected";
+
+    return fyersErrorStatus(result.code) === "reconnect"
+      ? "disconnected"
+      : "unknown";
+  } catch {
+    return "unknown";
+  }
 }

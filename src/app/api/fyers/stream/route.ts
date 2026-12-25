@@ -1,3 +1,4 @@
+import { streamingSymbols } from "../../../../server/fyers/current-symbols";
 import { listStreamingSymbols } from "../../../../server/market-data/stream-queries";
 import "fyers-api-v3"; // Include the SDK and its transitive dependencies in server deployments.
 import { Worker } from "node:worker_threads";
@@ -55,21 +56,30 @@ export async function GET(request: Request) {
 
   const sql = database();
   const rows = await listStreamingSymbols(sql, user);
-  const symbols = rows.map((row) => String(row.fyers_symbol));
+  const instruments = rows.map((row) => ({
+    symbol: String(row.fyers_symbol),
+    isin: row.isin as string | null,
+  }));
 
-  if (!symbols.length || symbols.length > 100) {
+  if (!instruments.length || instruments.length > 100) {
     return new Response(
       "No eligible symbols or Standard subscription limit exceeded",
       { status: 409 },
     );
   }
 
+  const storedSymbols = await streamingSymbols(instruments);
+
+  if (!storedSymbols)
+    return new Response("Ambiguous market symbols", { status: 409 });
+
+  const symbols = [...storedSymbols.keys()];
   const symbolSet = new Set(symbols);
   const { createHash } = await import("node:crypto");
   const key = createHash("sha256")
     .update(user)
     .update(token)
-    .update(JSON.stringify(symbols))
+    .update(JSON.stringify([...storedSymbols]))
     .digest("hex");
   let shared = globalStreams.fyersLiveStream;
 
@@ -95,7 +105,7 @@ export async function GET(request: Request) {
     worker.on("message", (event: { status?: string; message?: unknown }) => {
       const tick = parseMarketTick(event.message, symbolSet);
       const value = tick
-        ? { tick }
+        ? { tick: { ...tick, symbol: storedSymbols.get(tick.symbol) } }
         : event.status
           ? { status: event.status }
           : null;

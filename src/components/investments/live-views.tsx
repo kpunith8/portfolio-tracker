@@ -1,5 +1,7 @@
 "use client";
 
+import { FyersSettingsButton } from "./fyers-settings-button";
+
 import {
   PORTFOLIO_PAGE_SIZE,
   portfolioPageCount,
@@ -1285,11 +1287,14 @@ function LiveMarket({
     <>
       {holdings.length > 0 &&
         (streamStatus === "unavailable" || streamStatus === "reconnecting") && (
-          <p className="panel-note" role="status">
+          <div
+            className={`market-notice live-market-alert ${streamStatus === "unavailable" ? "market-notice-error" : ""}`}
+            role="status"
+          >
             {streamStatus === "unavailable"
-              ? "Live market updates unavailable. Showing latest available quotes. Reopen Live Market to retry."
+              ? "Live market updates unavailable. Showing saved quotes. Reopen Live Market to retry."
               : "Reconnecting live market updates. Showing latest available quotes."}
-          </p>
+          </div>
         )}
       <p className="panel-note live-market-note">
         Prices show the latest available FYERS updates and may be delayed. Daily
@@ -1496,13 +1501,16 @@ function MarketNotice({ status }: { status: MarketStatus }) {
 
   return (
     <div
-      className={`market-notice ${status === "reconnect" ? "market-notice-error" : ""}`}
+      className={`market-notice ${status === "reconnect" ? "market-notice-error market-connect-notice" : ""}`}
       role="status"
     >
       {status === "reconnect" ? (
         <>
-          Connect FYERS in <Link href="/dashboard?view=settings">Settings</Link>{" "}
-          to update market prices. Any saved prices remain dated.
+          <span>
+            Connect FYERS to update market prices. Saved prices keep their
+            original dates.
+          </span>
+          <FyersSettingsButton />
         </>
       ) : status === "throttled" ? (
         "Price updates are temporarily rate limited. Showing saved prices where available."
@@ -1613,8 +1621,7 @@ function DashboardOverview({
             </div>
           ) : (
             <p className="panel-message">
-              No market values are available yet. Connect FYERS to update
-              prices.
+              No market values are available yet. <FyersSettingsButton />
             </p>
           )}
           {missing > 0 && (
@@ -1913,13 +1920,15 @@ function InstrumentDetails({
             <p>Value at each available historical close</p>
           </div>
           <span className="history-status" role="status">
-            {historyState === "loading"
-              ? "Updating…"
-              : historyState === "reconnect"
-                ? "Connect FYERS"
-                : historyState === "partial"
-                  ? "Some prices unavailable"
-                  : "Up to date"}
+            {historyState === "loading" ? (
+              "Updating…"
+            ) : historyState === "reconnect" ? (
+              <FyersSettingsButton />
+            ) : historyState === "partial" ? (
+              "Some prices unavailable"
+            ) : (
+              "Up to date"
+            )}
           </span>
         </div>
         <p className="panel-note">

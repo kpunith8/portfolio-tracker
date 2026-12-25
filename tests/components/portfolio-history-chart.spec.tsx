@@ -19,6 +19,13 @@ test("renders dated history and changes range", async ({ mount, page }) => {
   ).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".recharts-area-dot")).toHaveCount(6);
 
+  const explanation = page.getByText("How values are calculated");
+
+  await explanation.press("Enter");
+  await expect(page.locator("details[open]")).toBeVisible();
+  await explanation.press("Enter");
+  await expect(page.locator("details[open]")).toBeHidden();
+
   const path = await page.locator(".recharts-area-curve").getAttribute("d");
 
   expect(path).not.toContain("C");

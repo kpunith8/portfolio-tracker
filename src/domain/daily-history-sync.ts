@@ -1,9 +1,22 @@
+import { numberText } from "./market-data.ts";
+
 type Coverage = { start: string; end: string };
 
-export function historyResponseStatus(response: {
-  s?: string;
-  candles?: unknown;
-}): "available" | "unavailable" | "error" {
+export function historyResponseStatus(
+  response: {
+    s?: string;
+    code?: unknown;
+    message?: unknown;
+    candles?: unknown;
+  },
+  status = 200,
+): "available" | "unavailable" | "error" {
+  // Only a confirmed invalid ticker may advance the queue on a validation error.
+  if (status === 422)
+    return numberText(response.code) === "-300" &&
+      response.message === "Invalid symbol provided"
+      ? "unavailable"
+      : "error";
   if (
     response.s === "no_data" &&
     (response.candles === undefined ||

@@ -29,7 +29,7 @@ export async function searchSymbols(query: string): Promise<SymbolOption[]> {
   const sql = database();
   const rows =
     await sql`SELECT fyers_symbol, trading_symbol, exchange, name, series FROM fyers_symbol_catalog
-    WHERE upper(trading_symbol) LIKE ${"%" + safe + "%"} OR upper(name) LIKE ${"%" + safe + "%"} OR fyers_symbol = ${term}
+    WHERE is_current AND (upper(trading_symbol) LIKE ${"%" + safe + "%"} OR upper(name) LIKE ${"%" + safe + "%"} OR fyers_symbol = ${term})
     ORDER BY CASE WHEN upper(trading_symbol)=${term} THEN 0 WHEN upper(trading_symbol) LIKE ${safe + "%"} THEN 1 ELSE 2 END, trading_symbol, exchange, fyers_symbol LIMIT 20`;
 
   return rows.map((r) => ({
@@ -58,7 +58,7 @@ export async function resolvePurchaseSymbols(
   }));
   const sql = database();
   const found =
-    await sql`SELECT fyers_symbol, trading_symbol, exchange, name, series FROM fyers_symbol_catalog WHERE (exchange, upper(trading_symbol)) IN (SELECT exchange, symbol FROM jsonb_to_recordset(${JSON.stringify(keys)}::jsonb) AS x(exchange text, symbol text))`;
+    await sql`SELECT fyers_symbol, trading_symbol, exchange, name, series FROM fyers_symbol_catalog WHERE is_current AND (exchange, upper(trading_symbol)) IN (SELECT exchange, symbol FROM jsonb_to_recordset(${JSON.stringify(keys)}::jsonb) AS x(exchange text, symbol text))`;
   const grouped = new Map<string, SymbolOption[]>();
 
   for (const r of found) {
@@ -124,17 +124,7 @@ export async function savePurchases(
     const user = await subject();
     const sql = database();
 
-    const catalog =
-      await sql`SELECT fyers_symbol FROM fyers_symbol_catalog WHERE fyers_symbol = ANY(${rows.map((row) => row.fyersSymbol)}::text[])`;
-    const known = new Set(catalog.map((item) => item.fyers_symbol));
-    const missing = rows
-      .filter((row) => !known.has(row.fyersSymbol))
-      .map((row) => row.symbol);
-
-    if (missing.length)
-      return {
-        error: `Symbols no longer in the catalog: ${[...new Set(missing)].join(", ")}. Correct or remove those rows.`,
-      };
+    // The database checks the owner-scoped retry key before current ticker eligibility.
     await sql`SELECT import_portfolio_purchases(${user}, ${requestId}::uuid, ${JSON.stringify(rows)}::jsonb, ${source})`;
     updateTag(ledgerCacheTag(user));
     revalidatePath("/dashboard");

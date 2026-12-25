@@ -1,3 +1,4 @@
+import { currentSymbols } from "../fyers/current-symbols";
 import {
   findBaseline,
   findCoveredClose,
@@ -65,6 +66,11 @@ export async function refreshBaseline(instrumentId: string, period: Period) {
 
     const key = fyersRateKey(appId);
 
+    const [symbol] = await currentSymbols([
+      { symbol: rows[0].fyers_symbol, isin: rows[0].isin },
+    ]);
+
+    if (!symbol) return "unavailable" as const;
     if (!(await reserveSlot(key))) return "throttled" as const;
 
     const start = new Date(`${target}T00:00:00Z`);
@@ -72,7 +78,7 @@ export async function refreshBaseline(instrumentId: string, period: Period) {
     start.setUTCDate(start.getUTCDate() - 14);
 
     const query = new URLSearchParams({
-      symbol: rows[0].fyers_symbol,
+      symbol,
       resolution: "D",
       date_format: "1",
       range_from: start.toISOString().slice(0, 10),

@@ -1,3 +1,4 @@
+import { currentSymbols, symbolMaster } from "../fyers/current-symbols";
 import {
   claimHistoryLease,
   listHistoryCandidates,
@@ -29,7 +30,6 @@ import {
   numberText,
 } from "../../domain/market-data";
 import { validMarketPrice } from "../../domain/price-utils";
-import { bseSymbolForIsin } from "../../domain/fyers-symbol-master";
 import { getToken, owner } from "../fyers/session";
 import { database } from "../db/database";
 
@@ -123,19 +123,14 @@ export async function syncDailyHistory() {
       );
 
       if (hasPossibleGap) {
-        const masterResponse = await fetch(
-          "https://public.fyers.in/sym_details/BSE_CM.csv",
-          { next: { revalidate: 86400 }, signal: AbortSignal.timeout(10000) },
-        );
+        const master = await symbolMaster("BSE");
 
-        if (!masterResponse.ok) return "unavailable" as const;
-
-        const master = await masterResponse.text();
+        if (!master) return "unavailable" as const;
 
         for (const candidate of candidates) {
           if (!candidate.isin) continue;
 
-          const symbol = bseSymbolForIsin(master, candidate.isin);
+          const symbol = master.uniqueSymbol(candidate.isin);
 
           if (!symbol) continue;
 
@@ -186,12 +181,45 @@ export async function syncDailyHistory() {
       return gaps[0]?.missing ? ("partial" as const) : ("complete" as const);
     }
 
+    const selected = choice;
+
+    const markUnavailable = async () => {
+      if (selected.alternate) {
+        const checked = await saveUnavailableAlternateCoverage(
+          sql,
+          selected.symbol,
+          selected.range.start,
+          selected.range.end,
+          lease,
+          user,
+          selected.id,
+        );
+
+        return checked.length ? ("updated" as const) : ("busy" as const);
+      }
+
+      const checked = await saveUnavailableCoverage(
+        sql,
+        selected.range.start,
+        selected.range.end,
+        lease,
+        user,
+        selected.id,
+      );
+
+      return checked.length ? ("updated" as const) : ("busy" as const);
+    };
+
+    const [symbol] = await currentSymbols([choice]);
+
+    if (!symbol) return await markUnavailable();
+
     const key = fyersRateKey(appId);
 
     if (!(await reserveSlot(key))) return "throttled" as const;
 
     const params = new URLSearchParams({
-      symbol: choice.symbol,
+      symbol,
       resolution: "D",
       date_format: "1",
       range_from: choice.range.start,
@@ -208,41 +236,18 @@ export async function syncDailyHistory() {
 
     if (response.status === 401 || response.status === 403)
       return "reconnect" as const;
-    if (!response.ok) return "unavailable" as const;
+    if (!response.ok && response.status !== 422) return "unavailable" as const;
 
     const result = parse(await response.text()) as {
       s?: string;
       code?: unknown;
       candles?: unknown[][];
     };
-    const responseStatus = historyResponseStatus(result);
+    const responseStatus = historyResponseStatus(result, response.status);
 
     if (responseStatus === "error") return fyersErrorStatus(result.code);
     if (responseStatus === "unavailable") {
-      if (choice.alternate) {
-        const checked = await saveUnavailableAlternateCoverage(
-          sql,
-          choice.symbol,
-          choice.range.start,
-          choice.range.end,
-          lease,
-          user,
-          choice.id,
-        );
-
-        return checked.length ? ("updated" as const) : ("busy" as const);
-      }
-
-      const checked = await saveUnavailableCoverage(
-        sql,
-        choice.range.start,
-        choice.range.end,
-        lease,
-        user,
-        choice.id,
-      );
-
-      return checked.length ? ("updated" as const) : ("busy" as const);
+      return await markUnavailable();
     }
 
     if (!Array.isArray(result.candles)) return "unavailable" as const;
@@ -275,7 +280,7 @@ export async function syncDailyHistory() {
       lease,
       user,
       choice.id,
-      choice.symbol,
+      symbol,
       JSON.stringify(candles),
       JSON.stringify(coverage),
       choice.alternate,

@@ -7,7 +7,7 @@ This document describes the current architecture and the invariants needed to ev
 - Next.js App Router renders authenticated dashboard views; React components handle interaction, and server actions and route handlers orchestrate reads, writes and provider calls.
 - Kinde identifies the user; server-side authorization derives the subject from the session and scopes portfolio, transaction and market-data queries to that owner. Application scoping is not database row-level security.
 - Neon PostgreSQL stores portfolio-owned instruments, transactions, FIFO sale allocations, price observations, historical baselines, daily closes and coverage. Versioned SQL migrations enforce ownership and ledger constraints.
-- FYERS is a server-side market-data provider, independent of the ledger and Kinde login. Only the configured owner can use its encrypted, user-bound, HTTP-only session cookie; do not assume cross-user access or data-sharing rights.
+- FYERS is a server-side market-data provider, independent of the ledger and Kinde login. Settings verifies the owner’s session through the FYERS profile endpoint on page load. The session cookie lasts up to 24 hours. A rate limit or network failure leaves the status unverified. Only the configured owner can use its encrypted, user-bound, HTTP-only session cookie; do not assume cross-user access or data-sharing rights.
 - Domain helpers calculate holdings, prices, dates, returns and history independently of UI and provider transport. Server workflows use focused data-access functions and parameterized SQL; keep authorization and provider concerns at the boundary.
 
 ## Ledger and calculations
@@ -24,12 +24,14 @@ This document describes the current architecture and the invariants needed to ev
 1. The server reads user-scoped holdings and dated cached observations; the browser can show cached values while requesting an on-demand refresh.
 2. FYERS HTTP requests run server-side with `no-store`, shared PostgreSQL rate coordination, bounded batches and dated fallback. Preserve the two-second reservation, 4,000-per-India-day budget and 429 cooldown.
 3. Neon keeps one current quote per ticker/portfolio, up to seven baseline rows and separate daily closes with coverage and a sync lease. Refresh stale quotes after five minutes and reuse successful baselines checked on the current Asia/Kolkata date. Never overwrite saved daily closes; preserve dated values on failure.
-4. Backfill missing history in bounded ranges. Treat `no_data` and missing weekdays as retryable unavailable coverage, not prices; use BSE fallback only for an unambiguous exact ISIN match, record the source and disclose it. Show gaps and corporate-action adjustment uncertainty.
+4. Backfill missing history in bounded ranges. Treat `no_data` and missing weekdays as retryable unavailable coverage, not prices; use BSE fallback only for an unambiguous exact ISIN match, record the source and disclose it. Show gaps and corporate-action adjustment uncertainty. Resolve renamed NSE and BSE tickers for quotes, streaming subscriptions and history using a unique exact ISIN match in the corresponding FYERS exchange master. Keep the stored instrument unchanged during on-demand price requests and record confirmed invalid-symbol responses as retryable gaps so other instruments can sync.
 5. The dashboard's 60-second full-ledger cache uses a user-specific key/tag. A successful in-app trade expires that tag and revalidates the dashboard; never cache cookies or unscoped user results. Portfolio lists and ticker details use scoped direct reads.
 
 Storage is budgeted at 1 GB. User transactions and manual valuation history must not be discarded to make room for derived market data.
 
 ## Live Market
+
+The server caches indexes of the public NSE and BSE masters in process memory to avoid the Next.js fetch cache size limit. It maps incoming ticks back to stored symbols and rejects ambiguous subscriptions.
 
 The owner's browser requests an on-demand stream from a server route; a worker connects to the FYERS Data Socket and forwards validated updates through server-sent events. A process-local worker can serve multiple listeners but cannot coordinate separate server instances. The client disconnects on hide or unmount, keeps recent ticks in view memory and falls back to dated quotes; streaming values and previous closes are not persisted in the quote cache.
 
@@ -37,7 +39,7 @@ Vercel production requests rotate before the function deadline and the client us
 
 ## Evolving the application
 
-- Purchase CSV import uses the downloaded template, resolves symbols against the shared FYERS catalog, and commits each batch atomically with an owner-scoped retry key and CSV provenance. A changed payload requires a new key; uncertain saves should be retried without editing. The catalog is refreshed manually and can be stale. The import currently accepts up to 1,000 rows, whole-share quantities, and no charges.
+- Purchase CSV import uses the downloaded template, resolves symbols against the shared FYERS catalog, and commits each batch atomically with an owner-scoped retry key and CSV provenance. A changed payload requires a new key; uncertain saves should be retried without editing. The catalog is refreshed manually and can be stale. Migration 016 reconciles the public NSE and BSE masters under a transaction lock. A move requires a unique same-exchange ISIN in both current and incoming listings, an absent old ticker and an unused destination. Archive the mapping in fyers_symbol_changes. Update stock symbols in place only for exact old symbol, ticker, exchange and ISIN matches without a competing active holding in the same portfolio. Keep inactive catalog rows out of purchase and dividend lookup. Preserve historical provider symbols and retry payloads. The import currently accepts up to 1,000 rows, whole-share quantities, and no charges.
 - Edits/voids and sale replay, manual-asset sales and withdrawals, extended sold-lot reporting and tax adjustments remain planned; consult the product plan before implementing them.
 - Import should validate a preview without writes, prevent duplicate submissions, and commit atomically while preserving provenance and ownership. Escape formula-triggering cells on export.
 - Financial-year and tax rules must be versioned and verified against current primary sources. FIFO for tax may require a demat-specific pool; unsupported classifications, STT, grandfathering and loss adjustments require review. Raw reporting-period totals are not final ITR entries.

@@ -1,3 +1,5 @@
+import { cookies } from "next/headers";
+
 export async function owner() {
   return "test-owner";
 }
@@ -16,4 +18,10 @@ export function unseal() {
 
 export async function setCookie() {
   throw new Error("Not available in test fixture");
+}
+
+export async function fyersConnectionStatus() {
+  return (await cookies()).get("fixture-fyers")?.value === "connected"
+    ? "connected"
+    : "disconnected";
 }
